@@ -6,7 +6,10 @@
 
 import { gatherMaterial } from "../../systems/MaterialGathering.js";
 import { getLootTable } from "../../data/lootTables.js";
-import { rollFromLootTable } from "../../systems/loot.js";
+import {
+    rollFromLootTable,
+    rollGuaranteedLootFromTable
+} from "../../systems/loot.js";
 import { materials } from "../../data/materials.js";
 import { getResultMessage } from "../../notifications/resultMessages.js";
 
@@ -20,7 +23,8 @@ export default class ZoneActions {
         logEvent,
         processProgression,
         resourcePopups,
-        presentation
+        presentation,
+        lootSystem
     }) {
         this.getGame = getGame;
         this.save = save;
@@ -31,76 +35,109 @@ export default class ZoneActions {
         this.processProgression = processProgression;
         this.resourcePopups = resourcePopups;
         this.presentation = presentation;
+        this.lootSystem = lootSystem;
+
+        if (!this.lootSystem) {
+            throw new Error("ZoneActions requires a LootSystem instance.");
+        }
 
         // Preserve method context when passed as callbacks.
         this.handleGather = this.handleGather.bind(this);
         this.handleEncounter = this.handleEncounter.bind(this);
         this.handleOpenCache = this.handleOpenCache.bind(this);
         this.handleEnterCave = this.handleEnterCave.bind(this);
+        this.handleOpenLoot = this.handleOpenLoot.bind(this);
         this.announceDiscoveriesFrom = this.announceDiscoveriesFrom.bind(this);
     }
 
     handleGather(zone, event, target) {
-        const game = this.getGame();
-        const result = gatherMaterial(game, target.id, target.richness ?? 1);
+        const entity = target.entity;
 
-        if (!result.ok) {
-            this.showToast(getResultMessage(result.reason));
-            return false;
+        if (!entity) return false;
+
+        let container = entity.lootContainer;
+
+        if (!container) {
+            const result = gatherMaterial(
+                this.getGame(),
+                target.id,
+                target.richness ?? 1
+            );
+
+            if (!result.ok) {
+                this.showToast(getResultMessage(result.reason));
+                return false;
+            }
+
+            container = this.lootSystem.createContainer({
+                title: "Gathered Materials",
+                icon: "⛏️",
+                sourceType: "gathering",
+                items: [
+                    {
+                        itemId: result.itemId,
+                        quantity: result.quantity
+                    }
+                ]
+            });
+
+            if (this.lootSystem.isEmpty(container)) {
+                this.showToast("Nothing could be recovered.");
+                return false;
+            }
+
+            entity.lootContainer = container;
         }
 
-        this.resourcePopups.show(
-            [
-                {
-                    amount: result.amount,
-                    icon: result.item.icon,
-                    materialId: result.item.id
-                }
-            ],
-            event
-        );
+        this.presentation.showLoot(container);
 
-        if (result.newlyDiscovered) {
-            this.announceMaterialDiscovery(result.item);
-        }
-
-        this.processProgression();
-        this.save();
-        this.refreshUI({ database: true });
-
-        return true;
+        return {
+            keepActive: true
+        };
     }
 
     handleEncounter(zone, screenPos, { enemyId, entity, scene }) {
         return this.presentation.startBattle(enemyId, entity, scene);
     }
 
-    handleOpenCache(zone, screenPos, { lootTableId }) {
-        const table = getLootTable(lootTableId);
+    handleOpenCache(zone, screenPos, { lootTableId, entity } = {}) {
+        if (!entity) return false;
 
-        if (!table) {
-            this.showToast("This cache appears empty.");
-            return false;
+        let container = entity.lootContainer;
+
+        if (!container) {
+            const table = getLootTable(lootTableId);
+
+            if (!table) {
+                this.showToast("This cache appears empty.");
+                return false;
+            }
+
+            const rolledItems = rollGuaranteedLootFromTable(
+                this.getGame(),
+                table
+            );
+
+            container = this.lootSystem.createContainer({
+                title: "Cache Opened",
+                icon: "📦",
+                sourceType: "cache",
+                items: rolledItems
+            });
+
+            if (this.lootSystem.isEmpty(container)) {
+                this.showToast("This cache appears empty.");
+                return false;
+            }
+
+            entity.lootContainer = container;
         }
 
-        const items = rollFromLootTable(this.getGame(), table);
-        const rewards = {
-            gold: 0,
-            xp: 0,
-            levelUps: [],
-            items
+        this.presentation.showLoot(container);
+
+        return {
+            keepActive: true
         };
-
-        this.save();
-        this.refreshUI({ database: true });
-
-        this.presentation.showLoot({
-            title: "Cache Opened",
-            icon: "📦",
-            rewards
-        });
-
-        return true;
     }
 
     handleEnterCave(zone, screenPos, { dungeonId }) {
@@ -110,14 +147,27 @@ export default class ZoneActions {
         return false;
     }
 
+    handleOpenLoot(zone, screenPos, { container, entity } = {}) {
+        if (!container || this.lootSystem.isEmpty(container)) {
+            this.showToast("Nothing to collect.");
+            return false;
+        }
+
+        this.presentation.showLoot(container);
+
+        // Same contract as handleGather / handleOpenCache:
+        // entity stays active, expiry timer resets each time.
+        return { keepActive: true };
+    }
+
     announceDiscoveriesFrom(items) {
         for (const item of items ?? []) {
             if (!item.newlyDiscovered || item.failed) continue;
-    
+
             const material = materials.find(m => m.id === item.itemId);
-    
+
             if (!material) continue;
-    
+
             this.announceMaterialDiscovery(material);
         }
     }
@@ -131,12 +181,11 @@ export default class ZoneActions {
                 tab: "log"
             }
         );
-    
+
         this.showAnnouncement({
             title: "NEW MATERIAL DISCOVERED",
             message: `${material.name}: ${
-                material.description ??
-                "A new material enters your journal."
+                material.description ?? "A new material enters your journal."
             }`,
             symbol: this.presentation.createMaterialSymbol(material.id)
         });

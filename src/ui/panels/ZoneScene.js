@@ -10,14 +10,14 @@
 //
 // ZoneCanvas owns:
 //   · Rendering, camera, input, tap-to-move, auto-approach
-//   · Per-entity strike counting (strikesRequired / strikesLanded)
+//   · Per-entity progress duration base, duration per richness
 //   · Deactivation and respawn timing
 //
 // Entity types this scene understands:
-//   "gather"  → tap gathers a raw material (existing behavior)
-//   "enemy"   → tap opens an encounter (wired in Phase 4.5)
-//   "cache"   → tap opens a loot cache (Phase 4.7)
-//   "cave"    → tap enters a dungeon / POI (Phase 4.7)
+//   "gather"  → tap gathers a raw material
+//   "enemy"   → tap opens an encounter
+//   "cache"   → tap opens a loot cache
+//   "cave"    → tap enters a dungeon / POI
 //
 // Zones can mix types in one spawnTable. Entities that have no
 // corresponding scene callback stay in place when tapped (they do not
@@ -56,6 +56,8 @@ export default class ZoneScene {
         onEncounter,
         onOpenCache,
         onEnterCave,
+        onOpenLoot,
+        onLootExpired = null,
         onUpdate = null,
         getSprites = () => ({}),
         getTiles = () => null
@@ -66,6 +68,8 @@ export default class ZoneScene {
         this.onEncounter = onEncounter;
         this.onOpenCache = onOpenCache;
         this.onEnterCave = onEnterCave;
+        this.onOpenLoot = onOpenLoot;
+        this.onLootExpired = onLootExpired;
         this.onUpdate = onUpdate;
         this.getSprites = getSprites;
         this.getTiles = getTiles;
@@ -100,13 +104,16 @@ export default class ZoneScene {
             onInteract: (entity, screenPos, actionId) =>
                 this.handleInteract(entity, screenPos, actionId),
             onRespawn: entity => this.buildRespawn(entity),
+            onLootExpired: entity => {
+                this.onLootExpired?.(entity);
+            },
             showToast: null,
             regions: this.zone.regions ?? [],
 
             // Debug
             showBoundaries: WORLD_DEBUG.showBoundaries,
             showCombatRanges: WORLD_DEBUG.showCombatRanges,
-            
+
             onUpdate: dt => this.onUpdate?.(dt, this)
         });
 
@@ -127,6 +134,39 @@ export default class ZoneScene {
 
     consumeEntity(entity, message = null) {
         return this.canvas.consumeEntity(entity, message);
+    }
+
+    /**
+     * Convert an existing entity into a loot drop in place.
+     *
+     * Follows the exact same lifecycle as a gathered material's loot:
+     *   · entity stays active, `lootContainer` attached
+     *   · `lootExpiresAt` counts down; auto-consume when reached
+     *   · `executeAction()` short-circuits straight to `completeEntity()`
+     *     while the container has items
+     *   · respawn happens through the entity's normal `respawnSeconds`
+     */
+    spawnLootDrop(
+        entity,
+        container,
+        { icon = "💰", label = null, lootDuration = 60 } = {}
+    ) {
+        if (!entity || !container?.items?.length) return false;
+
+        entity.lootContainer = container;
+        entity.lootExpiresAt = (this.canvas?.time ?? 0) + lootDuration;
+        entity.icon = icon;
+        entity.label = label ?? container.title ?? "Loot";
+        entity.sprite = null;
+        entity.inCombat = false;
+
+        // Neutralise combat metadata so nothing mistakes this for a live
+        // enemy mid-drop. Respawn restores these via buildEnemyEntity().
+        entity.attackRange = 0;
+        entity.detectionRange = 0;
+        entity.pursuitRange = 0;
+
+        return true;
     }
 
     // -----------------------------------------------------------------
@@ -343,7 +383,10 @@ export default class ZoneScene {
             r: this.entityRadius,
             materialId: material.id,
             richness,
-            strikesRequired: this.selectStrikes(richness, material.id),
+            gatherDuration: this.selectGatherDuration(
+                richness,
+                material.id
+            ),
             sparkleTier: this.selectSparkleTier(richness, material.id),
             showInteractionIndicator: true,
             label: material.name,
@@ -366,12 +409,11 @@ export default class ZoneScene {
             attackRange: enemy?.attackRange ?? 85,
             detectionRange: enemy?.detectionRange ?? 260,
             pursuitRange: enemy?.pursuitRange ?? 380,
-            
+
             label: spawn.label ?? enemy?.name ?? spawn.enemyId ?? "Enemy",
             icon: enemy?.icon ?? "⚠️",
             showInteractionIndicator: true,
             sprite: null,
-            strikesRequired: 1,
             sparkleTier: 0,
             rotation: 0,
             scale: 1,
@@ -390,7 +432,6 @@ export default class ZoneScene {
             icon: "📦",
             showInteractionIndicator: true,
             sprite: null,
-            strikesRequired: 1,
             sparkleTier: 0,
             rotation: 0,
             scale: 1,
@@ -409,7 +450,6 @@ export default class ZoneScene {
             icon: "🕳️",
             showInteractionIndicator: true,
             sprite: null,
-            strikesRequired: 1,
             sparkleTier: 0,
             rotation: 0,
             scale: 1,
@@ -531,8 +571,18 @@ export default class ZoneScene {
 
         switch (entity.type) {
             case "enemy": {
-                const enemy = getEnemy(entity.enemyId);
+                // Defeated enemies are loot pickups, not combat targets.
+                if (entity.lootContainer?.items?.length > 0) {
+                    return {
+                        entity,
+                        type: "loot",
+                        name: entity.label ?? "Loot",
+                        subtitle: "Loot",
+                        icon: entity.icon ?? "💰"
+                    };
+                }
 
+                const enemy = getEnemy(entity.enemyId);
                 if (!enemy) return null;
 
                 return {
@@ -620,23 +670,29 @@ export default class ZoneScene {
      */
     handleInteract(entity, screenPos, actionId) {
         switch (entity.type) {
-            case "gather": {
-                if (actionId !== "gather") return false;
-                if (!this.onGather) {
-                    console.warn(
-                        "[ZoneScene] No onGather handler; entity not processed:",
-                        entity.materialId
-                    );
-                    return false;
-                }
-                const ok = this.onGather(this.zone, screenPos, {
-                    id: entity.materialId,
-                    richness: entity.richness
-                });
-                return ok !== false;
-            }
+            case "gather":
+                return (
+                    this.onGather?.(this.zone, screenPos, {
+                        id: entity.materialId,
+                        richness: entity.richness,
+                        entity
+                    }) ?? false
+                );
 
             case "enemy": {
+                // A defeated enemy carrying loot opens its container instead
+                // of starting a new encounter. This runs before the actionId
+                // gate so whatever action the HUD sent (attack, loot, …)
+                // resolves to the pickup.
+                if (entity.lootContainer?.items?.length > 0) {
+                    return (
+                        this.onOpenLoot?.(this.zone, screenPos, {
+                            container: entity.lootContainer,
+                            entity
+                        }) ?? false
+                    );
+                }
+
                 if (actionId !== "attack") return false;
                 if (!this.onEncounter) {
                     console.warn(
@@ -650,26 +706,16 @@ export default class ZoneScene {
                     entity,
                     scene: this
                 });
-
-                // Starting combat does not consume the enemy.
-                // The combat system will consume it after victory.
                 return false;
             }
 
-            case "cache": {
-                if (actionId !== "loot") return false;
-                if (!this.onOpenCache) {
-                    console.warn(
-                        "[ZoneScene] No onOpenCache handler; cache not processed:",
-                        entity.lootTableId
-                    );
-                    return false;
-                }
-                this.onOpenCache(this.zone, screenPos, {
-                    lootTableId: entity.lootTableId
-                });
-                return true;
-            }
+            case "cache":
+                return (
+                    this.onOpenCache?.(this.zone, screenPos, {
+                        lootTableId: entity.lootTableId,
+                        entity
+                    }) ?? false
+                );
 
             case "cave": {
                 if (actionId !== "enter") return false;
@@ -752,22 +798,22 @@ export default class ZoneScene {
         return valid[valid.length - 1].amount;
     }
 
-    selectStrikes(richness, materialId) {
-        // 1. Zone override (opt-in)
-        const table = this.zone.strikeCountTable;
-        if (Array.isArray(table)) {
-            const entry = table.find(e => e.richness === richness);
-            if (entry && Number.isFinite(entry.strikes)) {
-                return Math.max(1, Math.round(entry.strikes));
-            }
-        }
-
-        // 2. Material base + richness scaling
-        const material = materials.find(m => m.id === materialId);
-        const base = material?.mining?.strikesBase ?? 2;
-        return Math.max(1, base + (richness - 1));
+    selectGatherDuration(richness, materialId) {
+        const material = materials.find(
+            m => m.id === materialId
+        );
+    
+        const settings = material?.gathering ?? {};
+    
+        const base = settings.durationBase ?? 3;
+        const perRichness = settings.durationPerRichness ?? 0.5;
+    
+        return Math.max(
+            0.1,
+            base + (Math.max(1, richness) - 1) * perRichness
+        );
     }
-
+    
     selectSparkleTier(richness, materialId) {
         // 1. Zone override (opt-in)
         const table = this.zone.sparkleTable;
@@ -780,7 +826,7 @@ export default class ZoneScene {
 
         // 2. Material base + richness scaling
         const material = materials.find(m => m.id === materialId);
-        const base = material?.mining?.sparkleBase ?? 0;
+        const base = material?.gathering?.sparkleBase ?? 0;
         return Math.max(0, Math.min(3, base + (richness - 1)));
     }
 
@@ -807,14 +853,14 @@ export default class ZoneScene {
     getDistanceTo(entity) {
         return this.canvas.getDistanceTo(entity);
     }
-    
+
     isEnemyInAttackRange(entity) {
         return this.canvas.isEnemyInAttackRange(entity);
     }
 
     focusEntity(entity) {
         if (!entity?.active) return;
-    
+
         // Update the target panel only.
         // Do not change canvas.selectedEntity.
         this.onSelect?.(this.getSelectedEntityData(entity));

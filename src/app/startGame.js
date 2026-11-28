@@ -28,6 +28,7 @@ import Character from "../ui/panels/Character.js";
 import BattleModal from "../ui/panels/BattleModal.js";
 import BattleController from "../systems/BattleController.js";
 import BattleControls from "../ui/hud/BattleControls.js";
+import PlayerDeathController from "../systems/PlayerDeathController.js";
 
 import MainObjective from "../ui/panels/MainObjective.js";
 import ObjectiveTracker from "../ui/panels/ObjectiveTracker.js";
@@ -38,7 +39,10 @@ import LootModal from "../ui/panels/LootModal.js";
 import CaveModal from "../ui/panels/CaveModal.js";
 
 import Inventory from "../ui/panels/Inventory.js";
-import ItemDetailSheet from "../ui/components/ItemDetailSheet.js";
+import TooltipManager from "../ui/components/TooltipManager.js";
+import ItemTooltipContent from "../ui/components/ItemTooltipContent.js";
+import LootSystem from "../systems/LootSystem.js";
+import LootPanel from "../ui/panels/LootPanel.js";
 
 // Components
 import { el } from "../ui/components/Element.js";
@@ -164,15 +168,12 @@ export function startGame() {
     const worldHUD = new WorldHUD({
         getPlayer: () => game.player,
         getEquipment: () => game.equipment,
-    
+
         onActionChange: (actionId, selectedData) => {
             const zoneId = game.appState.navigation.activeZoneId;
             const scene = worldPanel?.zoneViews?.get(zoneId);
-    
-            scene?.setSelectedAction(
-                actionId,
-                selectedData?.entity
-            );
+
+            scene?.setSelectedAction(actionId, selectedData?.entity);
         }
     });
 
@@ -311,9 +312,12 @@ export function startGame() {
     let worldPanel;
     let battleModal;
     let lootModal;
+    let lootPanel;
     let caveModal;
     let battleController = null;
     let battleControls = null;
+
+    const lootSystem = new LootSystem();
 
     const zoneActions = new ZoneActions({
         getGame: () => game,
@@ -329,11 +333,12 @@ export function startGame() {
             deactivateZone: () => worldPanel?.deactivateZone?.(),
             startBattle: (enemyId, entity, scene) =>
                 battleController?.start(enemyId, entity, scene) ?? false,
-            showLoot: rewards => lootModal.show(rewards),
+            showLoot: container => lootPanel?.show(container),
             showCave: dungeonId => caveModal.show(dungeonId),
             createMaterialSymbol: materialId =>
                 MaterialIcon(materialId, { size: 44 })
-        }
+        },
+        lootSystem
     });
 
     worldPanel = new WorldPanel({
@@ -373,7 +378,11 @@ export function startGame() {
                     worldHUD.update();
                 },
                 onOpenCache: zoneActions.handleOpenCache,
-                onEnterCave: zoneActions.handleEnterCave
+                onEnterCave: zoneActions.handleEnterCave,
+                onOpenLoot: zoneActions.handleOpenLoot,
+                onLootExpired: entity => {
+                    lootPanel?.expire(entity.lootContainer);
+                }
             });
         },
         onZoneEnter: () => ui.overlayManager?.close()
@@ -387,41 +396,56 @@ export function startGame() {
         save,
         refreshUI,
         showToast,
-    
+        lootSystem,
+        resourcePopups,
+
         onFinish: battle => {
-            zoneActions.announceDiscoveriesFrom(
-                battle.rewards?.items
-            );
+            // Reward discoveries are now announced when the player
+            // *loots* the drop, not at victory time. Keep this hook
+            // for gold/XP-log style notifications if you want them.
+            // (Leave the existing announceDiscoveriesFrom call out
+            // of here — LootPanel.onClose already handles discovery.)
+        },
+
+        onPlayerDeath: ({ battle, enemyEntity, scene }) => {
+            playerDeath.start({ battle, enemyEntity, scene });
         }
     });
 
+    const playerDeath = new PlayerDeathController({
+        getGame: () => game,
+        worldHUD,
+        save,
+        onRespawn: () => {
+            // Optional: refresh anything that cares about position
+            // (e.g. a future minimap or compass).
+            worldHUD.update();
+        }
+    });
+    
     battleControls = new BattleControls({
         onAttack: () => {
             battleController?.beginAttack();
             updateBattleControls();
         },
-    
+
         onFlee: () => {
             battleController?.flee();
             updateBattleControls();
         },
-    
+
         onFocusEnemy: () => {
-            battleController?.scene?.focusEntity(
-                battleController?.enemyEntity
-            );
+            battleController?.scene?.focusEntity(battleController?.enemyEntity);
         }
     });
-    
+
     function updateBattleControls() {
         const battle = battleController?.battle;
         const enemy = battleController?.enemyEntity;
         const scene = battleController?.scene;
-    
-        const inRange = Boolean(
-            enemy && scene?.isEnemyInAttackRange(enemy)
-        );
-    
+
+        const inRange = Boolean(enemy && scene?.isEnemyInAttackRange(enemy));
+
         battleControls?.update(battle, {
             enemy,
             inRange
@@ -534,8 +558,8 @@ export function startGame() {
     function updateSharedUI() {
         syncInventoryDiscovery(game);
         worldHUD.update();
-        //ui.character?.update();
-        //ui.inventory?.update();
+        ui.character?.update();
+        ui.inventory?.update();
     }
 
     function refreshUI({ database = false } = {}) {
@@ -676,23 +700,49 @@ export function startGame() {
             })
         ]);
 
-        ui.itemSheet = new ItemDetailSheet({
+        // Tooltip system
+        ui.tooltipManager = new TooltipManager();
+
+        ui.itemTooltip = new ItemTooltipContent({
             getGame: () => game,
+            tooltipManager: ui.tooltipManager,
             onEquip: itemActions.equip,
             onUnequip: itemActions.unequip,
             onUse: itemActions.use
         });
 
+        lootPanel = new LootPanel({
+            getGame: () => game,
+            lootSystem,
+            itemTooltip: ui.itemTooltip,
+            closeTooltip: () => ui.tooltipManager.hide(),
+            save,
+            refreshUI,
+            showToast,
+            resourcePopups,
+
+            onClose: newlyDiscovered => {
+                zoneActions.announceDiscoveriesFrom(newlyDiscovered);
+            }
+        });
+
+        ui.lootPanel = lootPanel;
+
         ui.character = new Character({
             getPlayer: () => game.player,
             getEquipment: () => game.equipment,
-            openItemSheet: itemId => ui.itemSheet.show(itemId)
+            openItemSheet: (itemId, target) =>
+                ui.itemTooltip.show(itemId, target)
         });
 
         ui.inventory = new Inventory({
             getGame: () => game,
             formatNumber,
-            openItemSheet: itemId => ui.itemSheet.show(itemId)
+            save,
+            refreshUI,
+            openItemSheet: (itemId, target) =>
+                ui.itemTooltip.show(itemId, target),
+            closeTooltip: () => ui.tooltipManager.hide()
         });
 
         ui.overlayManager = new OverlayManager({
@@ -849,6 +899,20 @@ export function startGame() {
         logEvent,
         processProgression,
         resetGame
+    });
+
+    const _addVoid = new DebugButton({
+        id: "_addVoid",
+        description: "add +1 voidShard",
+        label: "add +1 voidShard",
+        run: () => game.inventory.stash['voidShard'] += 1
+    });
+    
+    const _showGame = new DebugButton({
+        id: "btn0",
+        description: "show game",
+        label: "show game",
+        run: () => console.log(JSON.stringify(game))
     });
 
     const _showMap = new DebugButton({
