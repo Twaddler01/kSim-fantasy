@@ -17,21 +17,6 @@ export function evaluateTrigger(game, trigger) {
                 getItemAmount(game, trigger.item) >= (trigger.amount ?? 0)
             );
 
-        case "upgradeLevel": {
-            const ids = trigger.upgradeIds ?? [];
-
-            if (ids.length === 0) return false;
-
-            const minLevel = trigger.minLevel ?? 1;
-            const matches = ids.map(
-                id => (game.upgrades?.[id] ?? 0) >= minLevel
-            );
-
-            return trigger.match === "all"
-                ? matches.every(Boolean)
-                : matches.some(Boolean);
-        }
-
         default:
             // Unknown conditions must not accidentally unlock content.
             return false;

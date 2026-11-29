@@ -42,11 +42,6 @@ export default class SaveManager {
                     ...(parsed.inventory ?? {})
                 },
 
-                upgrades: {
-                    ...fresh.upgrades,
-                    ...(parsed.upgrades ?? {})
-                },
-
                 events: {
                     ...(fresh.events ?? {}),
                     ...(parsed.events ?? {})
