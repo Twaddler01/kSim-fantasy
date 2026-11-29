@@ -12,6 +12,7 @@
 //     shared by town doors, future NPCs, and any POI that otherwise
 //     blends into the background.
 
+import { el } from "../components/Element.js";
 import WorldCamera from "../world/WorldCamera.js";
 import ZoneRenderer from "../world/ZoneRenderer.js";
 import ZoneEntityManager from "../world/ZoneEntityManager.js";
@@ -223,32 +224,38 @@ export default class ZoneCanvas {
     getElement() {
         if (this.element) return this.element;
 
-        this.canvas = document.createElement("canvas");
-        Object.assign(this.canvas.style, {
-            display: "block",
-            width: "100%",
-            height: "100%",
-            background: "#0b0f14",
-            cursor: "grab",
-            touchAction: "none"
+        this.canvas = el("canvas", {
+            style: {
+                display: "block",
+                width: "100%",
+                height: "100%",
+                background: "#0b0f14",
+                cursor: "grab",
+                touchAction: "none"
+            }
         });
+        
         this.ctx = this.canvas.getContext("2d");
-
-        this.overlayCanvas = document.createElement("canvas");
-        this.overlayCanvas.className = "exploration-world-overlay";
+        
+        this.overlayCanvas = el("canvas", {
+            className: "exploration-world-overlay"
+        });
+        
         this.overlayCtx = this.overlayCanvas.getContext("2d");
         
-        this.playerEl = document.createElement("div");
-        this.playerEl.className = "exploration-player";
-        this.playerEl.innerHTML = PLAYER_SVG;
-
-        this.element = document.createElement("div");
-        this.element.className = "exploration-world";
+        this.playerEl = el("div", {
+            className: "exploration-player",
+            html: PLAYER_SVG
+        });
         
-        this.element.appendChild(this.canvas);
-        this.element.appendChild(this.playerEl);
-        this.element.appendChild(this.overlayCanvas);
-
+        this.element = el("div", {
+            className: "exploration-world"
+        }, [
+            this.canvas,
+            this.playerEl,
+            this.overlayCanvas
+        ]);
+        
         // Observe the actual viewport container, not just window size.
         if (typeof ResizeObserver !== "undefined") {
             this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -376,27 +383,30 @@ export default class ZoneCanvas {
 
     showDeathOverlay(countdown) {
         if (this.deathOverlay) this.hideDeathOverlay();
-
-        const overlay = document.createElement("div");
-        overlay.className = "death-overlay";
-
-        const title = document.createElement("div");
-        title.className = "death-overlay-title";
-        title.textContent = "YOU DIED";
-
-        const countdownEl = document.createElement("div");
-        countdownEl.className = "death-overlay-countdown";
-        countdownEl.textContent = String(countdown);
-
-        overlay.append(title, countdownEl);
-        this.element.appendChild(overlay);
-
-        void overlay.offsetHeight; // force reflow for transition
+    
+        const countdownEl = el("div", {
+            className: "death-overlay-countdown",
+            text: String(countdown)
+        });
+    
+        const overlay = el("div", {
+            className: "death-overlay"
+        }, [
+            el("div", {
+                className: "death-overlay-title",
+                text: "YOU DIED"
+            }),
+            countdownEl
+        ]);
+    
+        this.element.append(overlay);
+    
+        void overlay.offsetHeight;
         overlay.classList.add("is-visible");
-
+    
         this.deathOverlay = overlay;
         this.deathOverlayCountdown = countdownEl;
-
+    
         this._popCountdown();
     }
 
