@@ -2,7 +2,7 @@
 
 A mobile-first native HTML/CSS/JavaScript RPG game.
 
-## Relesses
+## Releases
 
 - Latest alpha (development) pre-release:
 https://github.com/Twaddler01/kSim-fantasy/releases/tag/v0.7.0-alpha

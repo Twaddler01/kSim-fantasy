@@ -9,11 +9,6 @@ export const initialGameData = {
     resources: {
         gold: 0
     },
-    upgrades: {
-        zoneTools: 0,
-        swordDrills: 0,
-        herbalistsKit: 0
-    },
     player: {
         name: "Adventurer",
         level: 1,

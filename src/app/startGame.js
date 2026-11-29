@@ -20,7 +20,6 @@ import WorldHUD from "../ui/hud/WorldHUD.js";
 
 // Panels
 import CraftingPanel from "../ui/panels/CraftingPanel.js";
-import UpgradePanel from "../ui/panels/UpgradePanel.js";
 import LogPanel from "../ui/panels/LogPanel.js";
 import JournalPanel from "../ui/panels/journal/JournalPanel.js";
 import Character from "../ui/panels/Character.js";
@@ -53,12 +52,9 @@ import GameUI from "../ui/GameUI.js";
 
 import { initialGameData } from "../data/initialGameData.js";
 import { resourceDefinitions } from "../data/resources.js";
-import { upgradeDefinitions } from "../data/upgrades.js";
 import { ZONE_DEFINITIONS } from "../data/zones.js";
 import {
     addLog,
-    buyUpgrade,
-    upgradeCost,
     canAfford,
     costLabel,
     formatNumber
@@ -128,22 +124,6 @@ export function startGame() {
                 id: `zone:${zone.id}`,
                 trigger: zone.unlockTrigger,
                 content: zone
-            });
-        }
-    }
-
-    // Permanent upgrade unlock definitions.
-    for (const upgrade of upgradeDefinitions) {
-        unlockManager.registerUnlock({
-            id: upgrade.id,
-            initialUnlocked: ["zoneTools", "swordDrills"].includes(upgrade.id)
-        });
-
-        if (upgrade.trigger) {
-            eventProcessor.registerEvent({
-                id: `upgrade:${upgrade.id}`,
-                trigger: upgrade.trigger,
-                content: upgrade
             });
         }
     }
@@ -596,32 +576,6 @@ export function startGame() {
         showToast
     });
 
-    const upgradePanel = new UpgradePanel({
-        getGame: () => game,
-        upgradeDefinitions,
-        resourceDefinitions,
-        upgradeCost,
-        canAfford,
-
-        buyUpgrade: (game, id) => {
-            const purchased = buyUpgrade(game, id);
-
-            if (purchased) {
-                processProgression();
-            }
-
-            return purchased;
-        },
-
-        isUnlocked: id => unlockManager.isUnlocked(id),
-
-        costLabel,
-        save,
-        showToast: message => showToast(message),
-        refreshUI: options => refreshUI(options),
-        unreadManager
-    });
-
     function render() {
         if (!app) return;
 
@@ -770,11 +724,6 @@ export function startGame() {
                     getElement: () => worldPanel.getMapElement(),
                     update: () => worldPanel.worldMap?.update()
                 },
-                equipment: {
-                    title: "Equipment",
-                    getElement: () => upgradePanel.render(),
-                    update: () => upgradePanel.update()
-                },
 
                 log: {
                     title: "Journey Log",
@@ -807,7 +756,6 @@ export function startGame() {
                 mainObjective,
                 worldPanel,
                 craftingPanel,
-                upgradePanel,
                 logPanel,
                 journalPanel,
                 character: ui.character,

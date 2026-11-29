@@ -1,6 +1,5 @@
-import { upgradeDefinitions } from "./data/upgrades.js";
-import { canAfford, payCost } from "./systems/InventorySystem.js";
 
+import { canAfford, payCost } from "./systems/InventorySystem.js";
 export { canAfford, payCost };
 
 export const LOG_RETENTION = {
@@ -70,8 +69,6 @@ export function addLog(
             if (target.tab === "log") continue;
             onUnread(target.tab, target.itemId ?? id);
         }
-    } else if (tab === "equipment" && contentId != null) {
-        onUnread(tab, contentId);
     }
     if (effectiveCategory === "important") {
         const explicitlyTargetsLog =
@@ -86,32 +83,6 @@ export function addLog(
         }
     }
     return id;
-}
-
-export function upgradeCost(definition, level) {
-    const cost = {};
-    for (const [resource, amount] of Object.entries(definition.baseCost)) {
-        cost[resource] = Math.ceil(amount * Math.pow(1.65, level));
-    }
-    return cost;
-}
-
-export function buyUpgrade(game, id) {
-    const definition = upgradeDefinitions.find(item => item.id === id);
-    if (!definition) return false;
-    const level = game.upgrades[id] ?? 0;
-    if (level >= definition.maxLevel) return false;
-
-    const payment = payCost(game, upgradeCost(definition, level));
-
-    if (!payment.ok) return false;
-
-    game.upgrades[id] = level + 1;
-    addLog(
-        game,
-        `EQUIPMENT UPDATED: ${definition.name} is now level ${level + 1}.`
-    );
-    return true;
 }
 
 export function costLabel(cost, resourceDefinitions = []) {

@@ -109,39 +109,6 @@ export default class ProgressionService {
                     continue;
                 }
 
-                // Upgrade becomes permanently available.
-                if (id.startsWith("upgrade:")) {
-                    const upgradeId = id.slice("upgrade:".length);
-
-                    if (!this.unlockManager.unlock(upgradeId)) {
-                        continue;
-                    }
-
-                    const upgrade = content;
-
-                    if (upgrade) {
-                        if (notify) {
-                            this.notifyUnread("equipment", upgradeId);
-                        }
-
-                        this.logEvent(
-                            this.getGame(),
-                            `NEW EQUIPMENT AVAILABLE: ${upgrade.name}.`,
-                            {
-                                category: "activity",
-                                tab: "equipment"
-                            }
-                        );
-
-                        if (notify) {
-                            this.showToast(`${upgrade.name} unlocked!`);
-                        }
-                    }
-
-                    changed = true;
-                    continue;
-                }
-
                 // Gathering zone becomes permanently available.
                 if (id.startsWith("zone:")) {
                     const zoneId = id.slice("zone:".length);

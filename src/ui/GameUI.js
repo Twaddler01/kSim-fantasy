@@ -62,11 +62,6 @@ export default class GameUI {
 
         const entries = [
             {
-                id: "equipment",
-                label: "Equipment",
-                icon: "🛡️"
-            },
-            {
                 id: "journal",
                 label: "Journal",
                 icon: "📖"
@@ -234,7 +229,7 @@ export default class GameUI {
     }
 
     getMoreUnreadCount() {
-        return ["equipment", "journal", "log"].reduce(
+        return ["journal", "log"].reduce(
             (total, id) =>
                 total + (this.unreadManager?.getUnreadCount(id) ?? 0),
             0
