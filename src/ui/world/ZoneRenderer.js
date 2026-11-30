@@ -247,20 +247,13 @@ export default class ZoneRenderer {
 
         for (const entity of this.entities) {
             if (!entity.active || entity.type !== "enemy") continue;
+            if (entity.lootContainer?.items?.length > 0) continue;
 
+            // Attack range: centered on the enemy.
+            // Detection range: centered on the enemy.
             const ranges = [
-                {
-                    radius: entity.attackRange,
-                    color: "#ff4545"
-                },
-                {
-                    radius: entity.detectionRange,
-                    color: "#ffad42"
-                },
-                {
-                    radius: entity.pursuitRange,
-                    color: "#4da6ff"
-                }
+                { radius: entity.attackRange, color: "#ff4545" },
+                { radius: entity.detectionRange, color: "#ffad42" }
             ];
 
             for (const range of ranges) {
@@ -271,11 +264,58 @@ export default class ZoneRenderer {
                 ctx.beginPath();
                 ctx.strokeStyle = range.color;
                 ctx.globalAlpha = 0.8;
-
                 ctx.arc(entity.x, entity.y, range.radius, 0, Math.PI * 2);
-
                 ctx.stroke();
             }
+
+            // Leash range: centered on the enemy's home.
+            if (
+                Number.isFinite(entity.homeX) &&
+                Number.isFinite(entity.homeY) &&
+                Number.isFinite(entity.pursuitRange) &&
+                entity.pursuitRange > 0
+            ) {
+                ctx.beginPath();
+                ctx.strokeStyle = "#4da6ff";
+                ctx.globalAlpha = 0.8;
+                ctx.arc(
+                    entity.homeX,
+                    entity.homeY,
+                    entity.pursuitRange,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.stroke();
+
+                // Home marker and connection to the enemy.
+                ctx.setLineDash([]);
+                ctx.globalAlpha = 0.65;
+                ctx.strokeStyle = "#4da6ff";
+                ctx.beginPath();
+                ctx.moveTo(entity.homeX, entity.homeY);
+                ctx.lineTo(entity.x, entity.y);
+                ctx.stroke();
+
+                ctx.fillStyle = "#4da6ff";
+                ctx.beginPath();
+                ctx.arc(entity.homeX, entity.homeY, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.setLineDash([8, 6]);
+            }
+
+            // State label is useful while tuning behavior.
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.9;
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(
+                entity.behaviorState ?? "idle",
+                entity.x,
+                entity.y - (entity.r ?? 22) - 12
+            );
+            ctx.setLineDash([8, 6]);
         }
 
         ctx.restore();
@@ -327,7 +367,7 @@ export default class ZoneRenderer {
             this.player.tx - this.player.x,
             this.player.ty - this.player.y
         );
-        
+
         if (distanceToDestination > 1) {
             ctx.strokeStyle = "rgba(120,200,255,0.45)";
             ctx.lineWidth = 1.5;

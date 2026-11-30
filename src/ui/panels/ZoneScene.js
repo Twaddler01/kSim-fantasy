@@ -292,6 +292,11 @@ export default class ZoneScene {
 
         entity.x = x;
         entity.y = y;
+
+        if (entity.type === "enemy") {
+            entity.homeX = entity.x;
+            entity.homeY = entity.y;
+        }
     }
 
     getRandomRegionPoint(region, rand) {
@@ -409,6 +414,10 @@ export default class ZoneScene {
             attackRange: enemy?.attackRange ?? 85,
             detectionRange: enemy?.detectionRange ?? 260,
             pursuitRange: enemy?.pursuitRange ?? 380,
+            moveSpeed: enemy?.moveSpeed ?? 90,
+            behaviorState: "idle",
+            homeX: 0,
+            homeY: 0,
 
             label: spawn.label ?? enemy?.name ?? spawn.enemyId ?? "Enemy",
             icon: enemy?.icon ?? "⚠️",

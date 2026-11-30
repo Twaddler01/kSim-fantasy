@@ -18,6 +18,7 @@ import ZoneRenderer from "../world/ZoneRenderer.js";
 import ZoneEntityManager from "../world/ZoneEntityManager.js";
 import { isWithinRange, getDistance } from "../../systems/CombatRange.js";
 import ActionProgress from "../../systems/ActionProgress.js";
+import EnemyBehaviorSystem from "../../systems/EnemyBehaviorSystem.js";
 
 const INTERACT_REACH = 12; // px beyond touching that counts as "in reach"
 const TAP_HIT_RADIUS = 1.6; // tap hit detection, × entity.r
@@ -180,6 +181,11 @@ export default class ZoneCanvas {
                 this.consumeEntity(entity, message),
             onLootExpired: entity =>
                 this.onLootExpired?.(entity)
+        });
+
+        this.enemyBehavior = new EnemyBehaviorSystem({
+            entities: this.entities,
+            player: this.player
         });
 
         // Active pointer state, or null when no pointer is down.
@@ -650,6 +656,8 @@ export default class ZoneCanvas {
 
         this.playerEl.classList.toggle("is-moving", moving);
 
+        this.enemyBehavior.update(dt);
+        
         // Execute the explicitly requested action when in reach.
         if (this.pendingAction) {
             const { entity, actionId } = this.pendingAction;
