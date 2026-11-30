@@ -2351,42 +2351,112 @@ body:not(.debug-mode) {
 .debug-panel {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
     width: 100%;
     min-width: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
 
+/* Categories */
+
 .debug-section {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
 }
 
 .debug-section-title {
     margin: 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-color, #444);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }
 
-.debug-item-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-    gap: 12px;
+.debug-section-description {
+    margin: 0;
+    font-size: 0.8rem;
+    opacity: 0.65;
 }
 
-.debug-item-current {
+/* Action buttons */
+
+.debug-action-list {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* Item lists */
+
+.debug-item-list {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.debug-item-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-color, #444);
+}
+
+.debug-item-row:first-child {
+    padding-top: 0;
+}
+
+.debug-item-row:last-child {
+    border-bottom: none;
+}
+
+.debug-item-info {
+    display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
+    gap: 10px;
+    min-width: 0;
+}
+
+.debug-item-icon {
+    flex: 0 0 24px;
+    text-align: center;
+    font-size: 1.1rem;
+}
+
+.debug-item-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
 }
 
 .debug-item-value {
     font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    opacity: 0.75;
 }
 
-/* DOM overlay for the world  */
+/* Grant controls */
+
+.debug-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-left: 34px;
+    min-width: 0;
+}
+
+/* ========================================
+   DOM overlay for the world
+======================================== */
+
 .exploration-world {
     position: relative;
     display: flex;

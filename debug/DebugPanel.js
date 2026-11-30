@@ -1,21 +1,15 @@
 // debug/DebugPanel.js
 
-import { el } from "../src/ui/components/Element.js";
+import { el, append } from "../src/ui/components/Element.js";
 import { Button } from "../src/ui/components/Button.js";
-import { Card } from "../src/ui/components/Card.js";
 import { getItemsByType } from "../src/data/items.js";
-import {
-    addItem,
-    getItemAmount
-} from "../src/systems/InventorySystem.js";
+import { addItem, getItemAmount } from "../src/systems/InventorySystem.js";
 import { getResultMessage } from "../src/notifications/resultMessages.js";
 import {
     getDerivedStats,
     gainXp,
-    computeXpToNext,
     getXpToNext,
-    getPlayerXp,
-    getPlayerLevel
+    getPlayerXp
 } from "../src/systems/character.js";
 
 const GRANT_AMOUNTS = [1, 10, 100, 1000];
@@ -39,9 +33,8 @@ export default class DebugPanel {
         this.logEvent = logEvent;
         this.processProgression = processProgression;
         this.resetGame = resetGame;
-        
-        this.actions = [];
 
+        this.actions = [];
         this.element = null;
         this.valueDisplays = new Map();
 
@@ -55,10 +48,12 @@ export default class DebugPanel {
     addActions() {
         this.actions = [
             {
-                label: 'RESET GAME',
+                category: "Game",
+                label: "RESET GAME",
                 run: () => this.resetGame()
             },
             {
+                category: "Game",
                 label: "Queue 3 Announcements",
                 run: () => {
                     for (let i = 1; i <= 3; i++) {
@@ -67,19 +62,22 @@ export default class DebugPanel {
                             message: `Queued test message ${i}.`
                         });
                     }
+
                     this.showToast("3 announcements queued.");
                 }
             },
             {
-                label: "Grant Starter Equipment",
+                category: "Game",
+                label: "Test Announcement",
                 run: () => {
-                    this.grantMany(
-                        ["ironSword", "leatherVest"],
-                        "Starter equipment"
-                    );
+                    this.showAnnouncement({
+                        title: "DEBUG ANNOUNCEMENT",
+                        message: "Testing the announcement system."
+                    });
                 }
             },
             {
+                category: "Character",
                 label: "Show Character",
                 run: () => {
                     const game = this.getGame();
@@ -114,18 +112,23 @@ export default class DebugPanel {
                 }
             },
             {
+                category: "Character",
                 label: "Add 50 XP",
                 run: () => {
                     const result = gainXp(this.getGame(), 50);
-                    const lvl = result.levelUps.length
+
+                    const levelUps = result.levelUps.length
                         ? ` · LEVEL ${result.levelUps.join(", ")}`
                         : "";
-                    this.showToast(`+${result.gained} XP${lvl}`);
+
+                    this.showToast(`+${result.gained} XP${levelUps}`);
+
                     this.save?.();
                     this.refreshUI?.({ database: true });
                 }
             },
             {
+                category: "Character",
                 label: "Process Progression",
                 run: () => {
                     this.processProgression();
@@ -134,52 +137,65 @@ export default class DebugPanel {
                 }
             },
             {
+                category: "Journal & Notifications",
                 label: "Test Log Entry",
                 run: () => {
                     this.logEvent(this.getGame(), "DEBUG: Test log entry A.", {
                         category: "activity",
                         tab: "log"
                     });
+
                     this.save?.();
                     this.showToast("Added log entry.");
                     this.refreshUI({ database: true });
-                }
-            },
-            {
-                label: "Test Announcement",
-                run: () => {
-                    this.showAnnouncement({
-                        title: "DEBUG ANNOUNCEMENT",
-                        message: "Testing the announcement system."
-                    });
                 }
             }
         ];
     }
 
-    createActionSection(title, actions, description = "") {
-        const content = [];
-
-        if (description) {
-            content.push(Card.Text(description));
-        }
-
-        content.push(
-            Card.Actions(
-                actions.map(action =>
-                    Button(action.label, action.run, {
-                        variant: action.variant ?? "secondary-button"
-                    })
-                )
-            )
-        );
-
-        return Card(title, content, "DEBUG ACTIONS", {
-            icon: "🧪"
+    createActionButton(action) {
+        return Button(action.label, action.run, {
+            variant: action.variant ?? "secondary-button"
         });
     }
 
-    createItemCard(item) {
+    createActionSection(title, actions, description = "") {
+        const section = el("section", {
+            className: "debug-section"
+        });
+
+        append(
+            section,
+            el("h3", {
+                className: "debug-section-title",
+                text: title
+            })
+        );
+
+        if (description) {
+            append(
+                section,
+                el("p", {
+                    className: "debug-section-description",
+                    text: description
+                })
+            );
+        }
+
+        const actionList = el("div", {
+            className: "debug-action-list"
+        });
+
+        for (const action of actions) {
+            append(actionList, this.createActionButton(action));
+        }
+
+        append(section, actionList);
+
+        return section;
+    }
+
+    createItemRow(item) {
         const value = el("strong", {
             className: "debug-item-value",
             text: "0"
@@ -187,117 +203,131 @@ export default class DebugPanel {
 
         this.valueDisplays.set(item.id, value);
 
-        const amountButtons = GRANT_AMOUNTS.map(amount =>
-            Button(`+${amount}`, () => this.grantItem(item.id, amount), {
-                variant: "secondary-button"
-            })
-        );
+        const actions = el("div", {
+            className: "debug-item-actions"
+        });
 
-        const card = Card(
-            item.name,
+        for (const amount of GRANT_AMOUNTS) {
+            append(
+                actions,
+                Button(
+                    `+${amount}`,
+                    () => {
+                        this.grantItem(item.id, amount);
+                    },
+                    {
+                        variant: "secondary-button"
+                    }
+                )
+            );
+        }
+
+        return el(
+            "div",
+            {
+                className: "debug-item-row"
+            },
             [
                 el(
                     "div",
                     {
-                        className: "debug-item-current"
+                        className: "debug-item-info"
                     },
                     [
                         el("span", {
-                            text: "Current amount"
+                            className: "debug-item-icon",
+                            text: item.icon ?? "◈"
+                        }),
+                        el("span", {
+                            className: "debug-item-name",
+                            text: item.name
                         }),
                         value
                     ]
                 ),
-
-                Card.Actions(amountButtons)
-            ],
-            item.id,
-            { icon: item.icon ?? "◈" }
-        );
-
-        return card;
-    }
-
-    createItemSection(title, items) {
-        const grid = el("div", {
-            className: "debug-item-grid"
-        });
-
-        for (const item of items) {
-            grid.append(this.createItemCard(item));
-        }
-
-        return el(
-            "section",
-            {
-                className: "debug-section"
-            },
-            [
-                el("h3", {
-                    className: "debug-section-title",
-                    text: title
-                }),
-                grid
+                actions
             ]
         );
     }
 
+    createItemSection(title, items) {
+        const section = el("section", {
+            className: "debug-section"
+        });
+
+        append(
+            section,
+            el("h3", {
+                className: "debug-section-title",
+                text: title
+            })
+        );
+
+        const list = el("div", {
+            className: "debug-item-list"
+        });
+
+        for (const item of items) {
+            append(list, this.createItemRow(item));
+        }
+
+        append(section, list);
+
+        return section;
+    }
+
+    createUtilitySection() {
+        return this.createActionSection(
+            "Development Utilities",
+            [
+                {
+                    label: "Grant All Materials ×100",
+                    run: () => this.grantAllMaterials(100)
+                },
+                {
+                    label: "Grant All Resources ×1000",
+                    run: () => this.grantAllResources(1000)
+                },
+                {
+                    label: "Refresh UI",
+                    run: () => this.refreshUI?.({ database: true })
+                }
+            ],
+            "Convenience actions for testing progression and crafting."
+        );
+    }
+
     render() {
+        this.valueDisplays.clear();
+
         this.element = el("div", {
             className: "debug-panel"
         });
 
-        const actionSection = this.createActionSection(
-            "Debug Actions",
-            this.actions,
-            "Manually trigger game systems and test application behavior."
-        );
+        const categories = ["Game", "Character", "Journal & Notifications"];
 
-        const resources = this.createItemSection(
-            "Primary Resources",
-            getItemsByType("resource")
-        );
+        for (const category of categories) {
+            const actions = this.actions.filter(
+                action => action.category === category
+            );
 
-        const materialSection = this.createItemSection(
-            "Materials",
-            getItemsByType("material")
-        );
+            if (actions.length) {
+                append(
+                    this.element,
+                    this.createActionSection(category, actions)
+                );
+            }
+        }
 
-        const utilityCard = Card(
-            "Testing Utilities",
-            [
-                Card.Text(
-                    "Convenience actions for testing progression and crafting."
-                ),
+        append(this.element, [
+            this.createUtilitySection(),
+            this.createItemSection(
+                "Primary Resources",
+                getItemsByType("resource")
+            ),
+            this.createItemSection("Materials", getItemsByType("material"))
+        ]);
 
-                Card.Actions([
-                    {
-                        label: "Grant All Materials ×100",
-                        variant: "secondary-button",
-                        onClick: () => this.grantAllMaterials(100)
-                    },
-                    {
-                        label: "Grant All Resources ×1000",
-                        variant: "secondary-button",
-                        onClick: () => this.grantAllResources(1000)
-                    },
-                    {
-                        label: "Refresh UI",
-                        variant: "secondary-button",
-                        onClick: () => this.refreshUI?.({ database: true })
-                    }
-                ])
-            ],
-            "Development tools",
-            { icon: "🛠️" }
-        );
-
-        this.element.append(
-            actionSection,
-            utilityCard,
-            resources,
-            materialSection
-        );
         this.update();
 
         return this.element;
@@ -317,9 +347,7 @@ export default class DebugPanel {
         const result = addItem(this.game, itemId, amount);
 
         if (!result.ok) {
-            this.showToast?.(
-                getResultMessage(result.reason, "Grant failed.")
-            );
+            this.showToast?.(getResultMessage(result.reason, "Grant failed."));
             return;
         }
 
