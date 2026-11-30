@@ -302,6 +302,8 @@ h2 {
     display: grid;
     gap: 10px;
     margin-top: 13px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .list-item {
@@ -1400,6 +1402,7 @@ body:not(.debug-mode) {
     flex-direction: column;
     gap: 12px;
     min-width: 0;
+    overflow: hidden;
 }
 
 .log-category-tabs {
@@ -2351,6 +2354,8 @@ body:not(.debug-mode) {
     gap: 20px;
     width: 100%;
     min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .debug-section {
@@ -3211,11 +3216,13 @@ body:not(.debug-mode) {
 }
 
 .character-panel {
+    box-sizing: border-box;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
     padding: 14px;
     margin-bottom: 12px;
-    border: 1px solid var(--border-color, #343b46);
-    border-radius: 12px;
-    background: var(--panel-background, #171c25);
 }
 
 .character-header,

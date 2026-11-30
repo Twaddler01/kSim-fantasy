@@ -34,7 +34,7 @@ export default class CategoryBrowser {
         this.selectedEntryType = null;
 
         this.element = el("section", {
-            className: "journal-panel"
+            className: "journal-browser"
         });
 
         this.render();

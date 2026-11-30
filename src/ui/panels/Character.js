@@ -352,7 +352,7 @@ export default class Character {
                     [
                         el("div", {
                             className: "character-title",
-                            text: "Character"
+                            text: "Character Name"
                         }),
 
                         el(

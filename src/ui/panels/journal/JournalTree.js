@@ -76,8 +76,8 @@ export default class JournalTree {
 
         this.expanded = new Set(["locations", "zones", "craft"]);
 
-        this.element = el("div", {
-            className: "journal-tree-layout"
+        this.element = el("section", {
+            className: "journal-browser"
         });
 
         this.render();
