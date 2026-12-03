@@ -1,24 +1,20 @@
-// src/systems/EnemyBehaviorSystem.js
-//
-// Handles enemy awareness, pursuit, and returning home.
-// Does not depend on UI or battle presentation.
-
 const STATES = {
     IDLE: "idle",
     CHASING: "chasing",
-    RETURNING: "returning"
+    RETURNING: "returning",
+    EVADING: "evading"
 };
 
 export default class EnemyBehaviorSystem {
-    constructor({ entities, player }) {
+    constructor({ entities, player, onEnemyReset = null }) {
         this.entities = entities;
         this.player = player;
+        this.onEnemyReset = onEnemyReset;
     }
 
     update(dt) {
         for (const enemy of this.entities) {
             if (!this.canBehave(enemy)) continue;
-
             this.updateEnemy(enemy, dt);
         }
     }
@@ -27,7 +23,6 @@ export default class EnemyBehaviorSystem {
         return (
             enemy.active &&
             enemy.type === "enemy" &&
-            !enemy.inCombat &&
             !enemy.lootContainer?.items?.length &&
             Number.isFinite(enemy.homeX) &&
             Number.isFinite(enemy.homeY)
@@ -51,6 +46,21 @@ export default class EnemyBehaviorSystem {
 
         enemy.behaviorState ??= STATES.IDLE;
 
+        // Engaged enemies evade when they exceed their leash.
+        // Check leash distance before processing the current state.
+        if (
+            enemy.behaviorState !== STATES.EVADING &&
+            enemy.behaviorState !== STATES.RETURNING &&
+            homeDistance > enemy.pursuitRange
+        ) {
+            if (enemy.inCombat) {
+                enemy.behaviorState = STATES.EVADING;
+                enemy.evaded = true;
+            } else {
+                enemy.behaviorState = STATES.RETURNING;
+            }
+        }
+
         switch (enemy.behaviorState) {
             case STATES.IDLE:
                 if (playerDistance <= enemy.detectionRange) {
@@ -59,31 +69,32 @@ export default class EnemyBehaviorSystem {
                 break;
 
             case STATES.CHASING:
-                // The leash is measured from the enemy's home,
-                // not from the player's current position.
-                if (homeDistance > enemy.pursuitRange) {
-                    enemy.behaviorState = STATES.RETURNING;
-                    break;
-                }
-
                 if (playerDistance > enemy.attackRange) {
                     this.moveToward(enemy, this.player.x, this.player.y, dt);
                 }
                 break;
 
             case STATES.RETURNING:
+            case STATES.EVADING:
                 this.moveToward(enemy, enemy.homeX, enemy.homeY, dt);
 
-                if (
-                    this.distance(enemy.x, enemy.y, enemy.homeX, enemy.homeY) <=
-                    2
-                ) {
-                    enemy.x = enemy.homeX;
-                    enemy.y = enemy.homeY;
-                    enemy.behaviorState = STATES.IDLE;
+                if (homeDistance <= 2) {
+                    this.resetEnemy(enemy);
                 }
                 break;
         }
+    }
+
+    resetEnemy(enemy) {
+        enemy.x = enemy.homeX;
+        enemy.y = enemy.homeY;
+
+        enemy.hp = enemy.maxHp ?? enemy.hp;
+        enemy.inCombat = false;
+        enemy.evaded = false;
+        enemy.behaviorState = STATES.IDLE;
+
+        this.onEnemyReset?.(enemy);
     }
 
     moveToward(entity, targetX, targetY, dt) {
@@ -94,10 +105,10 @@ export default class EnemyBehaviorSystem {
         if (distance <= 0) return;
 
         const speed = entity.moveSpeed ?? 90;
-        const step = Math.min(distance, speed * dt);
+        const movement = Math.min(speed * dt, distance);
 
-        entity.x += (dx / distance) * step;
-        entity.y += (dy / distance) * step;
+        entity.x += (dx / distance) * movement;
+        entity.y += (dy / distance) * movement;
     }
 
     distance(x1, y1, x2, y2) {

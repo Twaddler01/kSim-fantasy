@@ -49,6 +49,13 @@ export default class BattleController {
     }
 
     start(enemyId, entity, scene) {
+        if (
+            !entity?.active ||
+            entity.behaviorState === "evading"
+        ) {
+            return false;
+        }
+        
         // If combat is already active, tapping the current enemy
         // acts as the player's next attack command.
         if (this.battle && !this.battle.finished) {
@@ -76,6 +83,9 @@ export default class BattleController {
         this.enemyEntity = entity;
         this.scene = scene;
 
+        entity.maxHp = result.battle.enemyMaxHp;
+        entity.hp = result.battle.enemyHp;
+
         // Automatically begin the opening attack.
         // Combat itself does not start until this attack lands.
         beginPlayerAttack(this.battle);
@@ -84,8 +94,13 @@ export default class BattleController {
     }
 
     beginAttack() {
-        if (!this.isActive) return false;
-
+        if (
+            !this.isActive ||
+            this.enemyEntity?.behaviorState === "evading"
+        ) {
+            return false;
+        }
+    
         return beginPlayerAttack(this.battle);
     }
 
@@ -100,8 +115,31 @@ export default class BattleController {
 
         const result = updateBattle(this.getGame(), this.battle, dt, {
             isPlayerInRange: () =>
-                this.scene?.isEnemyInAttackRange(this.enemyEntity) ?? false
+                this.scene?.isEnemyInAttackRange(this.enemyEntity) ?? false,
+        
+            isTargetAvailable: () =>
+                this.enemyEntity?.active &&
+                this.enemyEntity.behaviorState !== "evading"
         });
+
+        // An evaded enemy immediately restores its world health.
+        // Do this before the normal battle → entity health sync,
+        // otherwise the old battle HP would overwrite the restored HP.
+        if (result.targetEvaded && this.enemyEntity) {
+            const enemy = this.enemyEntity;
+            const restoredHp = enemy.maxHp ?? this.battle.enemyMaxHp;
+        
+            enemy.hp = restoredHp;
+            this.battle.enemyHp = restoredHp;
+            enemy.inCombat = false;
+        
+            // Refresh the selected target panel without changing selection.
+            if (this.scene?.canvas?.selectedEntity === enemy) {
+                this.scene.focusEntity?.(enemy);
+            }
+        } else if (this.enemyEntity && this.battle) {
+            this.enemyEntity.hp = this.battle.enemyHp;
+        }
 
         this.showCombatPopups(result.newEvents);
 
@@ -343,7 +381,9 @@ export default class BattleController {
             return;
         }
 
-        if (battle.victory) {
+        if (battle.evaded) {
+            this.showToast(`${battle.enemy.name} evaded!`);
+        } else if (battle.victory) {
             this.showToast(`${battle.enemy.name} defeated!`);
         } else if (battle.fled) {
             this.showToast("You retreat from the fight.");

@@ -185,7 +185,13 @@ export default class ZoneCanvas {
 
         this.enemyBehavior = new EnemyBehaviorSystem({
             entities: this.entities,
-            player: this.player
+            player: this.player,
+        
+            onEnemyReset: enemy => {
+                if (this.selectedEntity === enemy) {
+                    this.onSelect?.(enemy);
+                }
+            }
         });
 
         // Active pointer state, or null when no pointer is down.
@@ -789,10 +795,14 @@ export default class ZoneCanvas {
 
     // Enemy range checker
     isEnemyInAttackRange(entity) {
-        if (!entity || entity.type !== "enemy") {
+        if (
+            !entity ||
+            entity.type !== "enemy" ||
+            entity.behaviorState === "evading"
+        ) {
             return false;
         }
-
+    
         return isWithinRange(this.player, entity, entity.attackRange);
     }
 
@@ -831,6 +841,14 @@ export default class ZoneCanvas {
 
     requestAction(entity, actionId) {
         if (!entity?.active) return;
+
+        if (
+            entity?.type === "enemy" &&
+            entity.behaviorState === "evading" &&
+            !entity.lootContainer?.items?.length
+        ) {
+            return;
+        }
 
         // Loot drops (defeated enemies, gathered nodes whose loot is
         // pending) use touch range — not combat range — even when the
@@ -875,6 +893,8 @@ export default class ZoneCanvas {
         if (!entity?.active || !Number.isFinite(entity.attackRange)) {
             return;
         }
+
+        if (entity?.behaviorState === "evading") return;
 
         // Already close enough: execute the attack request.
         if (this.isEnemyInAttackRange(entity)) {

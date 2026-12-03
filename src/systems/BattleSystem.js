@@ -124,10 +124,35 @@ export function updateBattle(
     game,
     battle,
     dt,
-    { isPlayerInRange = () => true } = {}
+    {
+        isPlayerInRange = () => true,
+        isTargetAvailable = () => true
+    } = {}
 ) {
     if (!battle || battle.finished || dt <= 0) {
         return { battle, newEvents: [] };
+    }
+
+    // The target entered an invulnerable behavior state.
+    // End this encounter without victory, defeat, or rewards.
+    if (!isTargetAvailable()) {
+        battle.finished = true;
+        battle.evaded = true;
+        battle.victory = false;
+
+        // Preserve damage the player received during this encounter.
+        game.player.hp = battle.playerHp;
+
+        battle.log.push({
+            kind: "evaded",
+            text: `${battle.enemy.name} escapes back to its territory.`
+        });
+
+        return {
+            battle,
+            newEvents: battle.log.slice(-1),
+            targetEvaded: true
+        };
     }
 
     const previousLogLength = battle.log.length;

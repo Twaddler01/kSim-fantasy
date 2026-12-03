@@ -411,6 +411,9 @@ export default class ZoneScene {
             r: this.entityRadius,
             enemyId: spawn.enemyId,
 
+            maxHp: enemy?.hp ?? 1,
+            hp: enemy?.hp ?? 1,
+            evaded: false,
             attackRange: enemy?.attackRange ?? 85,
             detectionRange: enemy?.detectionRange ?? 260,
             pursuitRange: enemy?.pursuitRange ?? 380,

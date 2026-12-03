@@ -31,7 +31,7 @@ export const ZONE_DEFINITIONS = [
         },
         entityCount: 10,
         respawnSeconds: 5,
-        world: { width: 1200, height: 900 },
+        world: { width: 2400, height: 1800 },
         regions: [
             {
                 id: "flowerMeadow",
