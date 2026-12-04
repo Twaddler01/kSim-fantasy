@@ -28,7 +28,7 @@ const SPRITE_HALF = SPRITE_PX / 2;
 
 const TAP_THRESHOLD = 10; // px of movement that promotes a tap to a pan
 
-const PLAYER_SPEED = 200; // world units / second
+const PLAYER_SPEED = 100; // world units / second
 
 const PLAYER_SVG = `
 <svg class="sprite" viewBox="0 0 48 48" aria-hidden="true">
